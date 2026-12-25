@@ -1,0 +1,95 @@
+name: Build & Auto-Release Galeri Foto
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Extract Version Info
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            VER=$(grep 'versionName' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+            TAG="v${VER}-build.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=GaleriFoto-${TAG}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Decode or Generate Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
+            echo "KEYSTORE_PATH=$PWD/my-upload-key.jks" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v \
+              -keystore my-upload-key.jks \
+              -alias upload \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass kilatpic_ci -keypass kilatpic_ci \
+              -dname "CN=Galeri Foto,O=Galeri Foto,C=ID"
+            echo "KEYSTORE_PATH=$PWD/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=kilatpic_ci" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=kilatpic_ci" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Minified Release APK
+        run: |
+          chmod +x gradlew || true
+          gradle assembleRelease --no-daemon
+
+      - name: Prepare APK & Measure Size
+        id: apk
+        run: |
+          SRC="app/build/outputs/apk/release/app-release.apk"
+          DEST="${{ steps.version.outputs.apk_name }}"
+          cp "$SRC" "$DEST"
+          SIZE=$(du -h "$DEST" | cut -f1)
+          echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
+          echo "Built $DEST ($SIZE)"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "Galeri Foto ${{ steps.version.outputs.tag }} (${{ steps.apk.outputs.size }})"
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            ## Galeri Foto ${{ steps.version.outputs.tag }}
+            Galeri foto & video ultra-ringan bergaya QuickPic.
+
+            - **Ukuran APK:** `${{ steps.apk.outputs.size }}`
+            - **Unduh:** `${{ steps.version.outputs.apk_name }}`
+            - **Fitur:** Viewer kilat + pinch zoom, slideshow, brankas privat, kunci PIN/sidik jari, editor foto bawaan, tema AMOLED, sampah, dan info EXIF.
+          files: |
+            ${{ steps.version.outputs.apk_name }}
