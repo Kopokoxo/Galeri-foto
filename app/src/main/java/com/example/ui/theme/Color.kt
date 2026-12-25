@@ -2,29 +2,30 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// AMOLED Pitch Black Palette (QuickPic Classic Inspired)
+// AOSP / LineageOS Material Gray Dark Palette (Default)
+val AospGrayBg = Color(0xFF121417)
+val AospGraySurface = Color(0xFF1B1F24)
+val AospGraySurfaceHigh = Color(0xFF252A31)
+val AospGrayOutline = Color(0xFF333A43)
+
+// AMOLED Pitch Black Palette (Optional)
 val AmoledBlack = Color(0xFF000000)
-val AmoledSurface = Color(0xFF0A0D12)
-val AmoledSurfaceHigh = Color(0xFF141A22)
-val AmoledBorder = Color(0xFF1E2632)
+val AmoledSurface = Color(0xFF0C0F13)
+val AmoledSurfaceHigh = Color(0xFF171C22)
+val AmoledBorder = Color(0xFF252B34)
 
-// Rich Dark Palette
-val DarkBg = Color(0xFF0E1218)
-val DarkSurface = Color(0xFF161C26)
-val DarkSurfaceHigh = Color(0xFF202938)
-
-// Clean Light Palette
-val LightBg = Color(0xFFF6F8FA)
+// Clean AOSP Light Palette
+val LightBg = Color(0xFFF3F5F7)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceHigh = Color(0xFFEBEFF5)
-val LightOnSurface = Color(0xFF10151C)
-val LightOnSurfaceMuted = Color(0xFF5D6A7B)
+val LightSurfaceHigh = Color(0xFFE6EAEE)
+val LightOnSurface = Color(0xFF16191D)
+val LightOnSurfaceMuted = Color(0xFF5A636E)
 
-// High-Contrast Text on Dark
-val DarkOnSurface = Color(0xFFF2F5F9)
-val DarkOnSurfaceMuted = Color(0xFF8C99AB)
+// High-Contrast Text on Gray Dark
+val DarkOnSurface = Color(0xFFECEFF1)
+val DarkOnSurfaceMuted = Color(0xFF9AA4AF)
 
-// Iconic QuickPic Accent Colors
-val AccentTeal = Color(0xFF00D4B4)
-val AccentAmber = Color(0xFFFFB300)
-val DangerRed = Color(0xFFFF5252)
+// LineageOS / AOSP Accents
+val LineageTeal = Color(0xFF4DB6AC)
+val AccentAmber = Color(0xFFFFCA28)
+val DangerRed = Color(0xFFEF5350)

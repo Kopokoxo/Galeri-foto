@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
@@ -68,6 +69,7 @@ data class GalleryUiState(
     val exifDetails: ExifDetails? = null,
     val cacheSizeBytes: Long = 0L,
     val snackbarMessage: String? = null,
+    val pendingDeleteIntentSender: IntentSender? = null,
 ) {
     val isMultiSelectActive: Boolean get() = selectedUris.isNotEmpty()
 
@@ -134,12 +136,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val currentSettings = _uiState.value.settings
-            val device = if (_uiState.value.hasMediaPermission) {
+            val hiddenUris = prefs.getHiddenUris()
+            val rawDevice = if (_uiState.value.hasMediaPermission) {
                 repo.loadDeviceMedia(currentSettings.showHiddenFolders)
             } else {
                 emptyList()
             }
+            val device = rawDevice.filterNot { hiddenUris.contains(it.uri.toString()) }
             val imported = repo.loadImportedMedia(prefs.getImportedUris())
+                .filterNot { hiddenUris.contains(it.uri.toString()) }
             val vault = repo.loadVaultItems()
             val trash = repo.loadTrashItems()
             val albums = repo.buildAlbums(device, imported, vault, trash, currentSettings)
@@ -159,15 +164,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     private fun refreshVaultAndTrash() {
         viewModelScope.launch {
+            val hiddenUris = prefs.getHiddenUris()
             val imported = repo.loadImportedMedia(prefs.getImportedUris())
+                .filterNot { hiddenUris.contains(it.uri.toString()) }
             val vault = repo.loadVaultItems()
             val trash = repo.loadTrashItems()
             _uiState.update { state ->
+                val cleanDevice = state.deviceMedia.filterNot { hiddenUris.contains(it.uri.toString()) }
                 state.copy(
+                    deviceMedia = cleanDevice,
                     importedMedia = imported,
                     vaultItems = vault,
                     trashItems = trash,
-                    albums = repo.buildAlbums(state.deviceMedia, imported, vault, trash, state.settings),
+                    albums = repo.buildAlbums(cleanDevice, imported, vault, trash, state.settings),
                 )
             }
         }
@@ -458,10 +467,35 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         clearSelection()
     }
 
+    private fun applyHiddenAndPromptDelete(hidden: Set<String>, pendingDelete: List<Uri>) {
+        if (hidden.isNotEmpty()) {
+            val next = prefs.getHiddenUris().toMutableSet()
+            next.addAll(hidden)
+            prefs.setHiddenUris(next)
+        }
+        if (pendingDelete.isNotEmpty()) {
+            val sender = repo.buildDeleteIntentSender(pendingDelete)
+            if (sender != null) {
+                _uiState.update { it.copy(pendingDeleteIntentSender = sender) }
+            }
+        }
+    }
+
+    fun consumePendingDeleteIntentSender() {
+        _uiState.update { it.copy(pendingDeleteIntentSender = null) }
+    }
+
+    fun onPendingDeleteResult(approved: Boolean) {
+        if (approved) {
+            refreshAll()
+        }
+    }
+
     fun moveToVault(items: List<MediaItem>) {
         viewModelScope.launch {
-            val count = repo.moveToVault(items)
-            showMessage("$count item dipindahkan ke Brankas Privat")
+            val res = repo.moveToVault(items)
+            applyHiddenAndPromptDelete(res.hiddenOriginalUris, res.pendingDeleteUris)
+            showMessage("${res.succeededCount} item disembunyikan ke Brankas Privat")
             clearSelection()
             refreshAll()
         }
@@ -478,8 +512,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun moveToTrash(items: List<MediaItem>) {
         viewModelScope.launch {
-            val count = repo.moveToTrash(items)
-            showMessage("$count item dipindahkan ke Sampah")
+            val res = repo.moveToTrash(items)
+            applyHiddenAndPromptDelete(res.hiddenOriginalUris, res.pendingDeleteUris)
+            showMessage("${res.succeededCount} item dipindahkan ke Sampah")
             clearSelection()
             refreshAll()
         }
@@ -496,8 +531,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun deletePermanently(items: List<MediaItem>) {
         viewModelScope.launch {
-            val count = repo.deletePermanently(items)
-            showMessage("$count item dihapus permanen")
+            val res = repo.deletePermanently(items)
+            applyHiddenAndPromptDelete(res.hiddenOriginalUris, res.pendingDeleteUris)
+            showMessage("${res.succeededCount} item dihapus permanen")
             clearSelection()
             refreshAll()
         }
@@ -522,8 +558,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun moveToFolder(items: List<MediaItem>, targetPath: String) {
         viewModelScope.launch {
-            val count = repo.moveItemsToFolder(items, targetPath)
-            showMessage("$count item dipindahkan ke $targetPath")
+            val res = repo.moveItemsToFolder(items, targetPath)
+            applyHiddenAndPromptDelete(res.hiddenOriginalUris, res.pendingDeleteUris)
+            showMessage("${res.succeededCount} item dipindahkan ke $targetPath")
             clearSelection()
             refreshAll()
         }
@@ -585,7 +622,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 originalName = item.displayName,
             )
             if (saved) {
-                showMessage("Disimpan ke Pictures/KilatPic")
+                showMessage("Disimpan ke Pictures/Galeri Foto")
                 refreshAll()
                 navigateBack()
             } else {

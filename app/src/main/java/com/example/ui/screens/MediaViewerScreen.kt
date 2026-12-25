@@ -141,7 +141,7 @@ fun MediaViewerScreen(
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1,
         ) { page ->
-            val item = items[page]
+            val item = items.getOrNull(page) ?: return@HorizontalPager
             if (item.isVideo) {
                 VideoPlayerPage(
                     item = item,

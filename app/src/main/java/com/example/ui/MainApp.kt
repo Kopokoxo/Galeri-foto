@@ -4,8 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -108,6 +110,20 @@ fun MainApp(viewModel: GalleryViewModel) {
         }
     }
 
+    val deleteRequestLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        viewModel.onPendingDeleteResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(state.pendingDeleteIntentSender) {
+        val sender = state.pendingDeleteIntentSender ?: return@LaunchedEffect
+        viewModel.consumePendingDeleteIntentSender()
+        runCatching {
+            deleteRequestLauncher.launch(IntentSenderRequest.Builder(sender).build())
+        }
+    }
+
     // Check initial permission & refresh on resume
     LaunchedEffect(Unit) {
         viewModel.onPermissionUpdated(hasAnyMediaPermission(context))
@@ -179,6 +195,7 @@ fun MainApp(viewModel: GalleryViewModel) {
                                 },
                                 onOpenSettings = { viewModel.navigateTo(GalleryScreen.Settings) },
                                 onChangeColumns = { viewModel.setGridColumns(it) },
+                                onChangeAlbumViewMode = { viewModel.setAlbumViewMode(it) },
                                 onTogglePinAlbum = { viewModel.togglePinAlbum(it) },
                                 onExcludeAlbum = { path ->
                                     viewModel.toggleExcludeFolder(path)

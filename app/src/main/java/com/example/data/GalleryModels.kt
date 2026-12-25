@@ -79,18 +79,18 @@ enum class AlbumViewMode(val label: String) {
 }
 
 enum class ThemeMode(val label: String) {
+    DARK("Abu Gelap (AOSP)"),
     AMOLED("AMOLED Hitam"),
-    DARK("Gelap"),
     LIGHT("Terang"),
     SYSTEM("Ikuti Sistem"),
 }
 
 enum class AccentPreset(val label: String, val colorHex: Long) {
-    TEAL("Teal Kilat", 0xFF00D4B4),
-    AMBER("Emas Amber", 0xFFFFB300),
-    CORAL("Koral Merah", 0xFFFF5252),
-    SKY("Biru Langit", 0xFF40C4FF),
-    EMERALD("Zamrud", 0xFF69F0AE),
+    TEAL("Teal Lineage", 0xFF4DB6AC),
+    AMBER("Emas Amber", 0xFFFFCA28),
+    CORAL("Koral Merah", 0xFFEF5350),
+    SKY("Biru AOSP", 0xFF64B5F6),
+    EMERALD("Mint", 0xFF81C784),
 }
 
 enum class AutoLockTimeout(val label: String, val durationMs: Long) {
@@ -126,7 +126,7 @@ enum class HomeTab(val label: String) {
 
 @Immutable
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.AMOLED,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val accentPreset: AccentPreset = AccentPreset.TEAL,
     val albumViewMode: AlbumViewMode = AlbumViewMode.GRID,
     val gridColumns: Int = 3,

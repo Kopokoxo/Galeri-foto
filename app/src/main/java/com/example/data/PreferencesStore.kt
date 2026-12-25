@@ -10,7 +10,7 @@ class PreferencesStore(context: Context) {
     fun loadSettings(): AppSettings {
         val pinHash = prefs.getString(KEY_PIN_HASH, "") ?: ""
         return AppSettings(
-            themeMode = enumOrDefault(prefs.getString(KEY_THEME, null), ThemeMode.AMOLED),
+            themeMode = enumOrDefault(prefs.getString(KEY_THEME, null), ThemeMode.DARK),
             accentPreset = enumOrDefault(prefs.getString(KEY_ACCENT, null), AccentPreset.TEAL),
             albumViewMode = enumOrDefault(prefs.getString(KEY_ALBUM_VIEW, null), AlbumViewMode.GRID),
             gridColumns = prefs.getInt(KEY_GRID_COLS, 3).coerceIn(2, 5),
@@ -84,6 +84,13 @@ class PreferencesStore(context: Context) {
         prefs.edit().putStringSet(KEY_IMPORTED_URIS, uris.toSet()).apply()
     }
 
+    fun getHiddenUris(): Set<String> =
+        prefs.getStringSet(KEY_HIDDEN_URIS, emptySet())?.toSet() ?: emptySet()
+
+    fun setHiddenUris(uris: Set<String>) {
+        prefs.edit().putStringSet(KEY_HIDDEN_URIS, uris.toSet()).apply()
+    }
+
     fun getLastBackgroundMs(): Long = prefs.getLong(KEY_LAST_BG_MS, 0L)
     fun setLastBackgroundMs(timeMs: Long) = prefs.edit().putLong(KEY_LAST_BG_MS, timeMs).apply()
 
@@ -110,6 +117,7 @@ class PreferencesStore(context: Context) {
         private const val KEY_EXCLUDED = "excluded_folders"
         private const val KEY_PINNED = "pinned_albums"
         private const val KEY_IMPORTED_URIS = "imported_uris"
+        private const val KEY_HIDDEN_URIS = "hidden_uris"
         private const val KEY_PIN_SALT = "pin_salt"
         private const val KEY_PIN_HASH = "pin_hash"
         private const val KEY_LAST_BG_MS = "last_bg_ms"

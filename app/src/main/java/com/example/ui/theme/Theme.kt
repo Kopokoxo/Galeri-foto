@@ -12,24 +12,20 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AccentPreset
 import com.example.data.ThemeMode
 
-private val KilatShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
+private val AospShapes = Shapes(
+    small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(14.dp),
     large = RoundedCornerShape(20.dp),
 )
 
 @Composable
 fun KilatPicTheme(
-    themeMode: ThemeMode = ThemeMode.AMOLED,
+    themeMode: ThemeMode = ThemeMode.DARK,
     accentPreset: AccentPreset = AccentPreset.TEAL,
     content: @Composable () -> Unit,
 ) {
     val accent = Color(accentPreset.colorHex)
-    val onAccent = if (accentPreset == AccentPreset.AMBER || accentPreset == AccentPreset.EMERALD || accentPreset == AccentPreset.TEAL || accentPreset == AccentPreset.SKY) {
-        Color(0xFF041412)
-    } else {
-        Color.White
-    }
+    val onAccent = Color(0xFF0A1F1D)
 
     val isDark = when (themeMode) {
         ThemeMode.AMOLED -> true
@@ -39,13 +35,13 @@ fun KilatPicTheme(
     }
 
     val colorScheme = when {
-        themeMode == ThemeMode.AMOLED || (themeMode == ThemeMode.SYSTEM && isDark) -> darkColorScheme(
+        themeMode == ThemeMode.AMOLED -> darkColorScheme(
             primary = accent,
             onPrimary = onAccent,
-            primaryContainer = accent.copy(alpha = 0.18f),
+            primaryContainer = accent.copy(alpha = 0.16f),
             onPrimaryContainer = accent,
             secondary = AccentAmber,
-            onSecondary = Color(0xFF1A1200),
+            onSecondary = Color(0xFF1A1400),
             background = AmoledBlack,
             onBackground = DarkOnSurface,
             surface = AmoledSurface,
@@ -59,34 +55,34 @@ fun KilatPicTheme(
         isDark -> darkColorScheme(
             primary = accent,
             onPrimary = onAccent,
-            primaryContainer = accent.copy(alpha = 0.20f),
+            primaryContainer = accent.copy(alpha = 0.18f),
             onPrimaryContainer = accent,
             secondary = AccentAmber,
-            onSecondary = Color(0xFF1A1200),
-            background = DarkBg,
+            onSecondary = Color(0xFF1A1400),
+            background = AospGrayBg,
             onBackground = DarkOnSurface,
-            surface = DarkSurface,
+            surface = AospGraySurface,
             onSurface = DarkOnSurface,
-            surfaceVariant = DarkSurfaceHigh,
+            surfaceVariant = AospGraySurfaceHigh,
             onSurfaceVariant = DarkOnSurfaceMuted,
-            outline = Color(0xFF2B3547),
+            outline = AospGrayOutline,
             error = DangerRed,
             onError = Color.White,
         )
         else -> lightColorScheme(
             primary = accent,
             onPrimary = Color.White,
-            primaryContainer = accent.copy(alpha = 0.15f),
+            primaryContainer = accent.copy(alpha = 0.14f),
             onPrimaryContainer = Color(0xFF004D40),
             secondary = AccentAmber,
-            onSecondary = Color(0xFF1A1200),
+            onSecondary = Color(0xFF1A1400),
             background = LightBg,
             onBackground = LightOnSurface,
             surface = LightSurface,
             onSurface = LightOnSurface,
             surfaceVariant = LightSurfaceHigh,
             onSurfaceVariant = LightOnSurfaceMuted,
-            outline = Color(0xFFD5DDE8),
+            outline = Color(0xFFCFD6DE),
             error = DangerRed,
             onError = Color.White,
         )
@@ -95,7 +91,7 @@ fun KilatPicTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = KilatTypography,
-        shapes = KilatShapes,
+        shapes = AospShapes,
         content = content,
     )
 }

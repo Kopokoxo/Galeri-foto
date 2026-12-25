@@ -1,73 +1,50 @@
-# ⚡ Galeri Foto
+# Galeri Foto v2.0.0
 
-**Galeri Foto & Video Android Ultra-Ringan (~3 MB) bergaya QuickPic.**  
-Dibangun dengan Kotlin, Jetpack Compose, **tanpa library berat** (tanpa Coil/Glide/Firebase/Room/Icons-Extended) sehingga ukuran rilis APK sangat kecil, hemat memori, dan terbuka secepat kilat.
+**Galeri Foto & Video Android bergaya AOSP / LineageOS — ultra-ringan (< 5 MB) & secepat kilat.**  
+Dibangun dengan Kotlin & Jetpack Compose **tanpa library berat** (tanpa Coil/Glide/Firebase/Room/Icons-Extended), R8 minify + resource shrink aktif.
 
-![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--37)-00D4B4?style=flat-square)
-![Target APK](https://img.shields.io/badge/Release%20APK-~3%20MB-FFB300?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v2.0.0-4DB6AC?style=flat-square)
+![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--37)-1D777F?style=flat-square)
+![APK Size](https://img.shields.io/badge/Release%20APK-%3C%205%20MB-FFCA28?style=flat-square)
 ![Auto Release](https://img.shields.io/badge/GitHub%20Actions-Auto%20Release-blue?style=flat-square)
 
 ---
 
-## ✨ Fitur Lengkap (Gaya QuickPic)
+## Pembaruan Penting v2.0.0
 
-- **⚡ Performa Kilat & Ukuran Mini (~3 MB)**
-  - Thumbnail loader buatan sendiri berbasis `LruCache` RAM + cache disk WebP + decoder bawaan Android (`loadThumbnail` / `BitmapFactory` / `ExifInterface`).
-  - Seluruh ikon menggunakan XML Vector ringan (< 12 KB total) menggantikan library ikon besar.
-  - Aktifkan R8 Minify & Shrink Resources pada build `release`.
-- **🔒 Kunci Aplikasi & Brankas Privat**
-  - Kunci seluruh aplikasi dengan **4 digit PIN** (hash SHA-256 + salt acak).
-  - Dukungan **Sidik Jari / Biometrik** bawaan Android (`BiometricPrompt`).
-  - **Brankas Privat** tersembunyi (dilindungi `.nomedia` & kunci PIN terpisah).
-  - Kunci otomatis saat aplikasi keluar ke background (*Langsung / 30 detik / 1 menit / 5 menit*).
-- **📁 Tampilan Bersih: Foto & Folder**
-  - Halaman utama ringkas hanya dengan dua pilihan tab: **Foto** (timeline semua foto & video) dan **Folder** (Grid, Ringkas 3 kolom, dan Daftar).
-  - Sematkan folder di atas (*Pin*), sembunyikan folder (*Exclude*), tampilkan folder berawalan titik (`.`).
-  - Pencarian cepat & pengurutan lengkap (Tanggal, Nama, Ukuran).
-  - Aksi massal (Multi-select): Bagikan, Salin, Pindah ke Folder, Kunci ke Brankas, Hapus ke Sampah, Pulihkan, Hapus Permanen.
-  - Ubah jumlah kolom grid (2–5 kolom) dengan cubit layar (*pinch*).
-  - Akses **Brankas Privat** & **Sampah** tersedia rapi di menu **Pengaturan**.
-- **🖼️ Viewer Layar Penuh & Video Player**
-  - Geser antar media (`HorizontalPager`), **pinch-to-zoom**, **pan**, & **double-tap zoom**.
-  - **Slideshow otomatis** dengan interval yang bisa diatur.
-  - **Info & Detail EXIF lengkap** (resolusi, ukuran, kamera, aperture, shutter speed, ISO, focal length, orientasi, GPS).
-  - Atur langsung sebagai **Wallpaper**, Putar 90°, Ganti Nama, Salin, Pindah.
-  - Pemutar video bawaan & dukungan `ACTION_VIEW` (buka foto/video langsung dari File Manager).
-- **🎨 Editor Foto Bawaan**
-  - Putar ±90°, Balik Horizontal/Vertikal, Potong rasio (*1:1, 4:3, 3:4, 16:9, 9:16*).
-  - Filter cepat (*Hitam Putih, Sepia, Vivid, Dingin, Hangat, Film*).
-  - Slider **Kecerahan, Kontras, & Saturasi** dengan pratinjau langsung (`ColorMatrix`).
-- **🌙 Tema AMOLED & Kustomisasi Aksen**
-  - Mode: **AMOLED Hitam**, **Gelap**, **Terang**, dan **Ikuti Sistem**.
-  - 5 pilihan warna aksen khas QuickPic: Teal Kilat, Emas Amber, Koral Merah, Biru Langit, Zamrud.
-- **🛡️ Akses Media Fleksibel**
-  - Mendukung penuh `MediaStore` (`READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO` / pemilihan sebagian Android 14+).
-  - Tersedia opsi **Pilih Foto (Tanpa Izin)** menggunakan Android Photo Picker bawaan.
+1. **Ikon bergaya LineageOS:** Ikon adaptif minimalis bernuansa teal-slate khas galeri AOSP / LineageOS.
+2. **Cubit layar untuk ukuran grid & tampilan:** Cubit (*pinch in / zoom out*) langsung di layar untuk mengubah ukuran grid **Foto** (2–5 kolom) maupun tampilan **Folder** (*Grid → Ringkas → Daftar*), lengkap dengan indikator & getaran halus.
+3. **Perbaikan hapus foto (anti force close):** Path `FileProvider` untuk folder `trash/` kini terdaftar dengan benar, indeks `HorizontalPager` diamankan saat item berubah, dan penghapusan di Android 10–14+ memakai alur izin sistem resmi (`MediaStore.createDeleteRequest` / `RecoverableSecurityException`) sehingga **tidak pernah force close** lagi saat menghapus foto atau video.
+4. **Sembunyikan / kunci ke Brankas benar-benar menghilangkan file dari galeri:** Saat foto atau video dipindahkan ke **Brankas Privat**, salinan disimpan aman di penyimpanan privat aplikasi (`.nomedia` + kunci PIN), URI asli langsung disembunyikan dari seluruh tampilan **Galeri Foto**, dan sistem Android diminta menghapus file asli (`createDeleteRequest`) agar **tidak lagi muncul di galeri publik**.
+5. **Desain AOSP Material Gray Dark:** Tema default kini **Abu Gelap (AOSP)** dengan frame ikon & kontrol Material Design 3 tonal yang bersih dan kontras nyaman.
+6. **Ukuran APK tetap di bawah 5 MB:** Build `release` menggunakan R8 minify + shrink resources dengan ikon vektor XML ultra-ringan.
 
 ---
 
-## 📦 Rilis & Update Otomatis (GitHub Releases)
+## Fitur Utama
 
-Repositori ini dilengkapi workflow **GitHub Actions** di [`.github/workflows/release.yml`](.github/workflows/release.yml):
-1. Setiap kali ada **push ke branch `main`** atau **tag versi baru** (misalnya `v1.0.1`), GitHub otomatis mengompilasi APK `release` (R8 minified + resource shrink).
-2. APK langsung diunggah ke halaman **Releases** dengan label ukuran file dan ditandai sebagai **Latest Release**.
-3. Pengguna cukup membuka menu **Releases** di halaman utama repositori (atau lewat *Pengaturan → Cek Pembaruan di GitHub Releases* di dalam aplikasi) untuk mengunduh versi terbaru.
-
-> **Tips rilis versi baru:**
-> ```bash
-> git tag v1.0.1
-> git push origin v1.0.1
-> ```
-> Opsional: simpan secret `KEYSTORE_BASE64`, `STORE_PASSWORD`, dan `KEY_PASSWORD` di **Settings → Secrets and variables → Actions** agar tanda tangan APK selalu konsisten antar pembaruan.
+- **Tampilan Utama Ringkas (Foto | Folder):** Halaman utama bersih hanya dengan dua pilihan tab (**Foto** & **Folder**) dan satu tombol **Pengaturan** di pojok kanan atas.
+- **Kunci Aplikasi & Brankas Privat:** Kunci PIN 4 digit (hash SHA-256 + salt acak), dukungan **Sidik Jari (`BiometricPrompt`)**, kunci otomatis saat keluar ke background, serta **Brankas Privat** & **Sampah** yang tersimpan rapi di menu **Pengaturan**.
+- **Viewer Layar Penuh & Video Player:** Geser antar media (`HorizontalPager`), pinch-to-zoom, double-tap zoom, slideshow otomatis, pemutar video bawaan, ganti nama, salin/pindah folder, atur sebagai wallpaper, dan info EXIF lengkap.
+- **Editor Foto Bawaan:** Putar ±90°, balik horizontal/vertikal, potong rasio (*1:1, 4:3, 3:4, 16:9, 9:16*), filter warna, serta slider kecerahan, kontras, dan saturasi.
+- **Akses Media Fleksibel:** Mendukung penuh `MediaStore` maupun opsi **Pilih Foto (Tanpa Izin)** lewat Android Photo Picker.
 
 ---
 
-## 🛠️ Build Lokal
+## Rilis & Update Otomatis (GitHub Releases)
+
+Workflow GitHub Actions di [`.github/workflows/release.yml`](.github/workflows/release.yml) otomatis:
+1. Mengompilasi APK `release` (R8 minified + shrink resources, `< 5 MB`) setiap ada **push ke branch `main`** atau **tag versi `v*`** (contoh `v2.0.0`).
+2. Menerbitkan APK langsung sebagai **Latest Release** di halaman awal menu **Releases** repositori.
+
+```bash
+git tag v2.0.0
+git push origin v2.0.0
+```
+
+## Build Lokal
 
 ```bash
 ./gradlew assembleRelease
 ```
-Hasil APK berada di:
-```text
-app/build/outputs/apk/release/app-release.apk
-```
+Hasil APK berada di `app/build/outputs/apk/release/app-release.apk`.

@@ -1,10 +1,12 @@
 package com.example.data
 
+import android.app.RecoverableSecurityException
 import android.app.WallpaperManager
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
@@ -26,6 +28,12 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+data class OperationResult(
+    val succeededCount: Int,
+    val hiddenOriginalUris: Set<String> = emptySet(),
+    val pendingDeleteUris: List<Uri> = emptyList(),
+)
 
 class MediaRepository(private val context: Context) {
 
@@ -82,9 +90,9 @@ class MediaRepository(private val context: Context) {
 
     suspend fun loadVaultItems(): List<MediaItem> = withContext(Dispatchers.IO) {
         val files = vaultDir.listFiles()?.filter { it.isFile && it.name != ".nomedia" } ?: emptyList()
-        files.sortedByDescending { it.lastModified() }.mapIndexed { idx, file ->
+        files.sortedByDescending { it.lastModified() }.mapIndexedNotNull { idx, file ->
             val mime = guessMime(file.name)
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val uri = safeFileUri(file) ?: return@mapIndexedNotNull null
             MediaItem(
                 id = -5000L - idx,
                 uri = uri,
@@ -109,9 +117,9 @@ class MediaRepository(private val context: Context) {
 
     suspend fun loadTrashItems(): List<MediaItem> = withContext(Dispatchers.IO) {
         val files = trashDir.listFiles()?.filter { it.isFile && it.name != ".nomedia" } ?: emptyList()
-        files.sortedByDescending { it.lastModified() }.mapIndexed { idx, file ->
+        files.sortedByDescending { it.lastModified() }.mapIndexedNotNull { idx, file ->
             val mime = guessMime(file.name)
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val uri = safeFileUri(file) ?: return@mapIndexedNotNull null
             MediaItem(
                 id = -9000L - idx,
                 uri = uri,
@@ -134,6 +142,13 @@ class MediaRepository(private val context: Context) {
             )
         }
     }
+
+    private fun safeFileUri(file: File): Uri? =
+        runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        }.getOrElse {
+            Uri.fromFile(file)
+        }
 
     private fun queryCollection(isVideo: Boolean, includeHidden: Boolean): List<MediaItem> {
         val collection = if (isVideo) {
@@ -330,21 +345,27 @@ class MediaRepository(private val context: Context) {
         return result
     }
 
-    suspend fun moveToVault(items: List<MediaItem>): Int = withContext(Dispatchers.IO) {
+    suspend fun moveToVault(items: List<MediaItem>): OperationResult = withContext(Dispatchers.IO) {
         var count = 0
+        val hiddenUris = mutableSetOf<String>()
+        val pendingDelete = mutableListOf<Uri>()
         items.forEach { item ->
             if (item.isVault) return@forEach
             val dest = File(vaultDir, "${System.currentTimeMillis()}__${sanitizeName(item.displayName)}")
             val ok = copyUriToFile(item.uri, dest)
             if (ok) {
                 count++
-                // Delete original only if it's not an imported picker URI
+                hiddenUris.add(item.uri.toString())
                 if (!item.isImported) {
-                    runCatching { context.contentResolver.delete(item.uri, null, null) }
+                    val deletedDirectly = tryDirectDelete(item.uri)
+                    if (!deletedDirectly) {
+                        pendingDelete.add(item.uri)
+                    }
                 }
+                FastImageLoader.evictUri(item.uri.toString())
             }
         }
-        count
+        OperationResult(count, hiddenUris, pendingDelete)
     }
 
     suspend fun restoreFromVault(items: List<MediaItem>): Int = withContext(Dispatchers.IO) {
@@ -352,7 +373,7 @@ class MediaRepository(private val context: Context) {
         items.forEach { item ->
             val src = item.localPath?.let { File(it) } ?: return@forEach
             if (!src.exists()) return@forEach
-            if (saveFileToGallery(src, item.displayName, item.mimeType, "Pictures/KilatPic")) {
+            if (saveFileToGallery(src, item.displayName, item.mimeType, "Pictures/Galeri Foto")) {
                 src.delete()
                 FastImageLoader.evictUri(item.uri.toString())
                 count++
@@ -361,29 +382,38 @@ class MediaRepository(private val context: Context) {
         count
     }
 
-    suspend fun moveToTrash(items: List<MediaItem>): Int = withContext(Dispatchers.IO) {
+    suspend fun moveToTrash(items: List<MediaItem>): OperationResult = withContext(Dispatchers.IO) {
         var count = 0
+        val hiddenUris = mutableSetOf<String>()
+        val pendingDelete = mutableListOf<Uri>()
         items.forEach { item ->
             if (item.isTrashed) return@forEach
             if (item.isVault && !item.localPath.isNullOrBlank()) {
                 val src = File(item.localPath)
                 val dest = File(trashDir, "${System.currentTimeMillis()}__${sanitizeName(item.displayName)}")
-                if (src.renameTo(dest) || (src.copyTo(dest, true).exists() && src.delete())) {
+                val moved = runCatching {
+                    src.renameTo(dest) || (src.copyTo(dest, true).exists() && src.delete())
+                }.getOrDefault(false)
+                if (moved) {
                     FastImageLoader.evictUri(item.uri.toString())
                     count++
                 }
             } else {
                 val dest = File(trashDir, "${System.currentTimeMillis()}__${sanitizeName(item.displayName)}")
                 if (copyUriToFile(item.uri, dest)) {
+                    hiddenUris.add(item.uri.toString())
                     if (!item.isImported) {
-                        runCatching { context.contentResolver.delete(item.uri, null, null) }
+                        val deletedDirectly = tryDirectDelete(item.uri)
+                        if (!deletedDirectly) {
+                            pendingDelete.add(item.uri)
+                        }
                     }
                     FastImageLoader.evictUri(item.uri.toString())
                     count++
                 }
             }
         }
-        count
+        OperationResult(count, hiddenUris, pendingDelete)
     }
 
     suspend fun restoreFromTrash(items: List<MediaItem>): Int = withContext(Dispatchers.IO) {
@@ -391,7 +421,7 @@ class MediaRepository(private val context: Context) {
         items.forEach { item ->
             val src = item.localPath?.let { File(it) } ?: return@forEach
             if (!src.exists()) return@forEach
-            if (saveFileToGallery(src, item.displayName, item.mimeType, "Pictures/KilatPic")) {
+            if (saveFileToGallery(src, item.displayName, item.mimeType, "Pictures/Galeri Foto")) {
                 src.delete()
                 FastImageLoader.evictUri(item.uri.toString())
                 count++
@@ -400,20 +430,58 @@ class MediaRepository(private val context: Context) {
         count
     }
 
-    suspend fun deletePermanently(items: List<MediaItem>): Int = withContext(Dispatchers.IO) {
+    suspend fun deletePermanently(items: List<MediaItem>): OperationResult = withContext(Dispatchers.IO) {
         var count = 0
+        val hiddenUris = mutableSetOf<String>()
+        val pendingDelete = mutableListOf<Uri>()
         items.forEach { item ->
-            val deleted = if (!item.localPath.isNullOrBlank()) {
-                File(item.localPath).delete()
+            if (!item.localPath.isNullOrBlank()) {
+                val deleted = runCatching { File(item.localPath).delete() }.getOrDefault(false)
+                if (deleted) {
+                    FastImageLoader.evictUri(item.uri.toString())
+                    count++
+                }
             } else {
-                runCatching { context.contentResolver.delete(item.uri, null, null) > 0 }.getOrDefault(false)
-            }
-            if (deleted) {
-                FastImageLoader.evictUri(item.uri.toString())
-                count++
+                hiddenUris.add(item.uri.toString())
+                if (tryDirectDelete(item.uri)) {
+                    FastImageLoader.evictUri(item.uri.toString())
+                    count++
+                } else {
+                    pendingDelete.add(item.uri)
+                    count++
+                }
             }
         }
-        count
+        OperationResult(count, hiddenUris, pendingDelete)
+    }
+
+    fun buildDeleteIntentSender(uris: List<Uri>): IntentSender? {
+        if (uris.isEmpty()) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
+            }.getOrNull()
+        } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            val first = uris.first()
+            try {
+                context.contentResolver.delete(first, null, null)
+                null
+            } catch (e: SecurityException) {
+                (e as? RecoverableSecurityException)?.userAction?.actionIntent?.intentSender
+            }
+        } else {
+            null
+        }
+    }
+
+    private fun tryDirectDelete(uri: Uri): Boolean {
+        return try {
+            context.contentResolver.delete(uri, null, null) > 0
+        } catch (_: SecurityException) {
+            false
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     suspend fun emptyTrash(): Int = withContext(Dispatchers.IO) {
@@ -438,17 +506,22 @@ class MediaRepository(private val context: Context) {
             count
         }
 
-    suspend fun moveItemsToFolder(items: List<MediaItem>, targetRelativePath: String): Int =
+    suspend fun moveItemsToFolder(items: List<MediaItem>, targetRelativePath: String): OperationResult =
         withContext(Dispatchers.IO) {
             var count = 0
+            val hiddenUris = mutableSetOf<String>()
+            val pendingDelete = mutableListOf<Uri>()
             items.forEach { item ->
                 val temp = File(context.cacheDir, "move_${System.currentTimeMillis()}_${sanitizeName(item.displayName)}")
                 if (copyUriToFile(item.uri, temp)) {
                     if (saveFileToGallery(temp, item.displayName, item.mimeType, targetRelativePath)) {
                         if (item.isVault && !item.localPath.isNullOrBlank()) {
-                            File(item.localPath).delete()
+                            runCatching { File(item.localPath).delete() }
                         } else if (!item.isImported) {
-                            runCatching { context.contentResolver.delete(item.uri, null, null) }
+                            hiddenUris.add(item.uri.toString())
+                            if (!tryDirectDelete(item.uri)) {
+                                pendingDelete.add(item.uri)
+                            }
                         }
                         FastImageLoader.evictUri(item.uri.toString())
                         count++
@@ -456,7 +529,7 @@ class MediaRepository(private val context: Context) {
                     temp.delete()
                 }
             }
-            count
+            OperationResult(count, hiddenUris, pendingDelete)
         }
 
     suspend fun renameItem(item: MediaItem, newName: String): Boolean = withContext(Dispatchers.IO) {

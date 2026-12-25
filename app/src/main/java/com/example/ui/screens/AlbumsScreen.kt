@@ -1,11 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +51,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +61,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +76,10 @@ import com.example.data.MediaItem
 import com.example.data.VirtualAlbumIds
 import com.example.data.formatFileSize
 import com.example.ui.GalleryUiState
+import com.example.ui.components.MaterialFramedIconButton
 import com.example.ui.components.MediaThumbnail
+import com.example.ui.components.pinchStepDetector
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -90,6 +95,7 @@ fun AlbumsScreen(
     onPickPhotos: () -> Unit,
     onOpenSettings: () -> Unit,
     onChangeColumns: (Int) -> Unit,
+    onChangeAlbumViewMode: (AlbumViewMode) -> Unit,
     onTogglePinAlbum: (String) -> Unit,
     onExcludeAlbum: (String) -> Unit,
     onToggleSelect: (String) -> Unit,
@@ -101,6 +107,16 @@ fun AlbumsScreen(
     onMoveToVaultSelected: (List<MediaItem>) -> Unit,
     onMoveToTrashSelected: (List<MediaItem>) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
+    var zoomFeedback by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(zoomFeedback) {
+        if (zoomFeedback != null) {
+            delay(950)
+            zoomFeedback = null
+        }
+    }
+
     val albums = state.albums
     val allPhotos = remember(
         state.deviceMedia,
@@ -147,21 +163,28 @@ fun AlbumsScreen(
                 )
             } else {
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                     title = {
                         Text(
                             text = "Galeri Foto",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     },
                     actions = {
-                        IconButton(
+                        MaterialFramedIconButton(
                             onClick = onOpenSettings,
-                            modifier = Modifier.testTag("albums_settings_button"),
+                            testTag = "albums_settings_button",
                         ) {
-                            Icon(Icons.Default.Settings, contentDescription = "Pengaturan")
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = "Pengaturan",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
+                        Spacer(Modifier.width(8.dp))
                     },
                 )
             }
@@ -226,12 +249,13 @@ fun AlbumsScreen(
             }
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            // Only two clean view choices: Foto | Folder
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Only two clean AOSP Material view choices: Foto | Folder
             if (!state.isMultiSelectActive) {
                 FotoFolderTabBar(
                     selectedTab = state.homeTab,
@@ -258,22 +282,34 @@ fun AlbumsScreen(
 
                 if (allPhotos.isEmpty()) {
                     if (state.hasMediaPermission) {
-                        EmptySimpleView("Belum Ada Foto", "Tambahkan atau ambil foto untuk mulai melihat.")
+                        EmptySimpleView("Belum Ada Foto", "Cubit layar untuk mengatur ukuran grid.")
                     }
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(cols),
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(cols) {
-                                detectTransformGestures { _, _, zoom, _ ->
-                                    if (zoom > 1.25f && cols > 2) onChangeColumns(cols - 1)
-                                    else if (zoom < 0.78f && cols < 5) onChangeColumns(cols + 1)
-                                }
-                            },
-                        contentPadding = PaddingValues(2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                            .pinchStepDetector(
+                                onZoomIn = {
+                                    if (cols > 2) {
+                                        val next = cols - 1
+                                        onChangeColumns(next)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        zoomFeedback = "$next Kolom"
+                                    }
+                                },
+                                onZoomOut = {
+                                    if (cols < 5) {
+                                        val next = cols + 1
+                                        onChangeColumns(next)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        zoomFeedback = "$next Kolom"
+                                    }
+                                },
+                            ),
+                        contentPadding = PaddingValues(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         grouped.forEach { (dateLabel, itemsForDate) ->
                             item(span = { GridItemSpan(maxLineSpan) }, key = "hdr_$dateLabel") {
@@ -292,6 +328,7 @@ fun AlbumsScreen(
                                 Box(
                                     modifier = Modifier
                                         .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(4.dp))
                                         .combinedClickable(
                                             onClick = {
                                                 if (state.isMultiSelectActive) onToggleSelect(uriStr)
@@ -304,6 +341,7 @@ fun AlbumsScreen(
                                                 Modifier.border(
                                                     width = 3.dp,
                                                     color = MaterialTheme.colorScheme.primary,
+                                                    shape = RoundedCornerShape(4.dp),
                                                 )
                                             } else Modifier,
                                         )
@@ -363,13 +401,42 @@ fun AlbumsScreen(
                     }
                 }
             } else {
+                val folderPinchMod = Modifier.pinchStepDetector(
+                    onZoomIn = {
+                        val next = when (state.settings.albumViewMode) {
+                            AlbumViewMode.LIST -> AlbumViewMode.COMPACT
+                            AlbumViewMode.COMPACT -> AlbumViewMode.GRID
+                            AlbumViewMode.GRID -> AlbumViewMode.GRID
+                        }
+                        if (next != state.settings.albumViewMode) {
+                            onChangeAlbumViewMode(next)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            zoomFeedback = "Tampilan: ${next.label}"
+                        }
+                    },
+                    onZoomOut = {
+                        val next = when (state.settings.albumViewMode) {
+                            AlbumViewMode.GRID -> AlbumViewMode.COMPACT
+                            AlbumViewMode.COMPACT -> AlbumViewMode.LIST
+                            AlbumViewMode.LIST -> AlbumViewMode.LIST
+                        }
+                        if (next != state.settings.albumViewMode) {
+                            onChangeAlbumViewMode(next)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            zoomFeedback = "Tampilan: ${next.label}"
+                        }
+                    },
+                )
+
                 if (albums.isEmpty()) {
                     if (state.hasMediaPermission) {
-                        EmptySimpleView("Belum Ada Folder", "Folder foto dan video perangkat akan muncul di sini.")
+                        EmptySimpleView("Belum Ada Folder", "Cubit layar untuk mengubah tampilan folder.")
                     }
                 } else if (state.settings.albumViewMode == AlbumViewMode.LIST) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(folderPinchMod),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -387,7 +454,9 @@ fun AlbumsScreen(
                     val folderCols = if (state.settings.albumViewMode == AlbumViewMode.COMPACT) 3 else 2
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(folderCols),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(folderPinchMod),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -408,6 +477,27 @@ fun AlbumsScreen(
                 }
             }
         }
+
+        // Subtle AOSP floating pill when user pinches to resize grid/view
+        zoomFeedback?.let { label ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 90.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+        }
     }
 }
 
@@ -416,48 +506,54 @@ private fun FotoFolderTabBar(
     selectedTab: HomeTab,
     onSelectTab: (HomeTab) -> Unit,
 ) {
-    Row(
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        HomeTab.entries.forEach { tab ->
-            val selected = tab == selectedTab
-            val iconRes = if (tab == HomeTab.PHOTOS) R.drawable.ic_photo else R.drawable.ic_folder
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                    .clickable { onSelectTab(tab) }
-                    .padding(vertical = 10.dp)
-                    .testTag("home_tab_${tab.name.lowercase()}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            HomeTab.entries.forEach { tab ->
+                val selected = tab == selectedTab
+                val iconRes = if (tab == HomeTab.PHOTOS) R.drawable.ic_photo else R.drawable.ic_folder
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .clickable { onSelectTab(tab) }
+                        .padding(vertical = 10.dp)
+                        .testTag("home_tab_${tab.name.lowercase()}"),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painter = painterResource(iconRes),
-                        contentDescription = null,
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -473,13 +569,22 @@ private fun EmptySimpleView(title: String, subtitle: String) {
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                painter = painterResource(R.drawable.ic_photo),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier.size(52.dp),
-            )
-            Spacer(Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                modifier = Modifier.size(64.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_photo),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
             Text(text = title, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(4.dp))
             Text(
@@ -503,21 +608,30 @@ private fun HomeBatchButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
-        if (vector != null) {
-            Icon(vector, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-        } else if (iconRes != null) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(22.dp),
-            )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            modifier = Modifier.size(36.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (vector != null) {
+                    Icon(vector, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
+                } else if (iconRes != null) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = label,
+                        tint = tint,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
